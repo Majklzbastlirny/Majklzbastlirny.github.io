@@ -164,11 +164,16 @@ export function calcSalon(m) {
   const condD = m.condenser_fan_delta_raw;
   const evapD = m.evap_fan_delta_raw;
   if (has(condD) && has(evapD)) {
+    // Every raw clamp reading includes the compressor sump-heater current, so each one
+    // has to be translated (raw - hc) before it is subtracted. Taking the raw fan
+    // readings off the raw compressor reading removes the heater three times over and
+    // under-reports the compressor by 2 x hc.
+    const fans = (condD - hc) + (evapD - hc);
     for (const [key, src] of [
       ['compressor_both', 'compressor_both_raw'],
       ['compressor_one', 'compressor_one_raw'],
     ]) {
-      if (has(m[src])) out.push({ key, value: round4(m[src] - condD - evapD - hc), unit: 'A' });
+      if (has(m[src])) out.push({ key, value: round4((m[src] - hc) - fans), unit: 'A' });
     }
   }
   return out;
@@ -184,7 +189,9 @@ export function calcCabin(m) {
   if (has(rawCf)) {
     out.push({ key: 'condenser_fan_3f', value: round4(rawCf - hc), unit: 'A' });
     if (has(m.compressor_raw)) {
-      out.push({ key: 'compressor', value: round4(m.compressor_raw - rawCf - hc), unit: 'A' });
+      // Both readings carry the sump-heater current; translate each before subtracting,
+      // otherwise the compressor comes out 1 x hc too low.
+      out.push({ key: 'compressor', value: round4((m.compressor_raw - hc) - (rawCf - hc)), unit: 'A' });
     }
   }
   return out;

@@ -171,6 +171,16 @@ Cloudflare Pages build settings (must be exactly this):
    `web/steps.toml` and `web/i18n/`.
 3. **Calculations exist twice**: `calcSalon/calcCabin` here and
    `calc_salon/calc_cabin` in `../hvac_protocol.py`. Change both.
+   > **They currently disagree (2026-11-03).** The compressor current was being computed
+   > by subtracting the *raw* fan readings from the raw compressor reading. Every raw
+   > clamp reading carries the sump-heater current, so the heater came off once per fan
+   > plus once more: salon compressors read **2 x hc too low**, cabin **1 x hc too low**
+   > (about 1 A and 0.11 A on real protocols). Fixed here by translating each reading
+   > before subtracting it. **`../hvac_protocol.py` still has the old formula** and will
+   > produce different calculated values for the same JSON until it is fixed the same way:
+   > salon `(raw - hc) - ((cond_d - hc) + (evap_d - hc))`, cabin `(raw - hc) - (raw_cf - hc)`.
+   > Raw stored measurements are unaffected — only the derived values differ, so old
+   > protocols simply recalculate correctly when reopened.
 4. **New file the app needs → add it to `FILES` in `sw.js`**, otherwise it's missing
    offline. A `FILES` entry that doesn't exist (404) makes the SW install/update fail.
 5. **No build step, no npm, no runtime CDN** — the app must start offline. Vendor any
