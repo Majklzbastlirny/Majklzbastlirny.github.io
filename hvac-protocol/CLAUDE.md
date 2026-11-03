@@ -15,10 +15,10 @@ generic **Windows 11 browser** (Edge/Chrome).
 - No server, no accounts, no analytics, no runtime network calls except loading its own
   static files. Protocol data lives **only in the browser's IndexedDB on that device**
   ("phone-only storage" — the user's explicit choice). Backups are manual JSON exports.
-- It is the successor of a Python desktop tool that lives in the parent folder
-  (`../hvac_gui.py` PyQt6 GUI, `../hvac_protocol.py` CLI + fpdf2 PDF, `../CLAUDE.md`).
-  Both read **the same** `steps.toml` and `i18n/*.toml` from this folder and use **the
-  same JSON protocol format**. The Python tool is kept as a fallback.
+- It succeeded a Python desktop tool in the parent folder (`../hvac_gui.py` PyQt6 GUI,
+  `../hvac_protocol.py` CLI + fpdf2 PDF, `../CLAUDE.md`), which shared this folder's
+  `steps.toml`, `i18n/*.toml` and JSON format. **That tool is retired as of 2026-11-03** —
+  archive only, not a fallback. This app is the only implementation now (see rule 3).
 - Plain HTML/CSS/ES modules. **No build step, no npm, no framework.** Libraries are
   vendored in `vendor/`.
 
@@ -77,7 +77,7 @@ generic **Windows 11 browser** (Edge/Chrome).
   the home banner. Save JSON / Back up all (after share or download) and Import set
   `backedUpAt`.
 
-### Protocol JSON (contract with the Python tool — do not change casually)
+### Protocol JSON (do not change casually)
 ```
 { train_id, date "YYYY-MM-DD", ambient_temp number|null, num_carriages,
   carriages: [{ position, label, uic, has_cabin,
@@ -166,21 +166,31 @@ Cloudflare Pages build settings (must be exactly this):
 
 ## Rules — don't break these
 
-1. **JSON format** stays compatible with `../hvac_protocol.py` (see contract above).
-2. **`steps.toml` and `i18n/` stay at these paths** — the Python tool reads
-   `web/steps.toml` and `web/i18n/`.
-3. **Calculations exist twice**: `calcSalon/calcCabin` here and
-   `calc_salon/calc_cabin` in `../hvac_protocol.py`. Change both.
-   > **They currently disagree (2026-11-03).** The compressor current was being computed
-   > by subtracting the *raw* fan readings from the raw compressor reading. Every raw
-   > clamp reading carries the sump-heater current, so the heater came off once per fan
-   > plus once more: salon compressors read **2 x hc too low**, cabin **1 x hc too low**
-   > (about 1 A and 0.11 A on real protocols). Fixed here by translating each reading
-   > before subtracting it. **`../hvac_protocol.py` still has the old formula** and will
-   > produce different calculated values for the same JSON until it is fixed the same way:
-   > salon `(raw - hc) - ((cond_d - hc) + (evap_d - hc))`, cabin `(raw - hc) - (raw_cf - hc)`.
-   > Raw stored measurements are unaffected — only the derived values differ, so old
-   > protocols simply recalculate correctly when reopened.
+1. **JSON format stays stable** (see the shape above). The reason is no longer Python
+   compatibility — it is that every protocol already recorded is stored in this format, in
+   IndexedDB and in exported backups. Breaking it strands real work.
+2. **`steps.toml` and `i18n/` keep their step ids.** Renaming or removing an id orphans the
+   values saved against it in existing protocols. Their file paths no longer matter to
+   anything external, but there is no reason to move them.
+3. **This web app is now the only implementation.** `../hvac_protocol.py` is retired
+   (confirmed 2026-11-03) — it is kept only as an archive. Do not treat it as a reference
+   to match, and do not mirror changes into it. `steps.toml` and `i18n/` no longer need to
+   stay compatible with it either, though there is no reason to move them.
+   > **Compressor current bug, fixed 2026-11-03.** It was computed by subtracting the *raw*
+   > fan readings from the raw compressor reading. Every raw clamp reading carries the
+   > sump-heater current, so the heater came off once per fan plus once more: salon
+   > compressors read **2 x hc too low**, cabin **1 x hc too low** — about 1 A and 0.11 A on
+   > real protocols, and never negative, which is why it went unnoticed. Each reading is now
+   > translated before being subtracted: salon
+   > `(raw - hc) - ((cond_d - hc) + (evap_d - hc))`, cabin `(raw - hc) - (raw_cf - hc)`.
+   > Verified on a real protocol (660_106, 2026-11-03): HV1 salon 17.406 -> 18.406 A both
+   > cylinders, 14.546 -> 15.546 A one cylinder, cabin 3.091 -> 3.201 A.
+   > **Calculated values are never stored** — only raw readings are, and `calc()` runs at
+   > render and at PDF export. So existing protocols recalculate correctly as soon as they
+   > are opened; nothing needs migrating. PDFs exported before the fix keep the old numbers
+   > and must be re-exported.
+   > `../hvac_protocol.py` still carries the original formula. It is retired, so that is
+   > now a historical note rather than a divergence to resolve.
 4. **New file the app needs → add it to `FILES` in `sw.js`**, otherwise it's missing
    offline. A `FILES` entry that doesn't exist (404) makes the SW install/update fail.
 5. **No build step, no npm, no runtime CDN** — the app must start offline. Vendor any
