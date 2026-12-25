@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BM78x Live</title>
+<meta name="description" content="Live display, chart and log for Brymen BM787BT and BM788BT multimeters over Bluetooth, right in the browser.">
+<meta name="theme-color" content="#202427">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{color-scheme:dark;
+  --page:#111213;--panel:#1b1d1f;--ink:#efefef;--soft:#a6a6a6;--line:#383b3e;--series:#338ced;
+  --face:#202427;--face-ink:#f4f5f3;--face-soft:#b9beb9;--face-line:#596063;
+  --lcd:#b4bcad;--seg:#12150f;--warn:#4a3c0a;--warn-ink:#fdf3d3;
+  --font:Bahnschrift,"DIN Alternate","Roboto Condensed","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 var(--font);overflow-x:clip}
+.wrap{max-width:1240px;margin:auto;padding-inline:20px}
+h1{font-size:22px;line-height:1.1;margin:0;font-weight:600;white-space:nowrap}
+h2{font-size:18px;margin:0;font-weight:600}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:none;cursor:pointer}
+button:hover:not(:disabled){border-color:currentColor}
+button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true]{background:var(--ink);color:var(--page);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--series);outline-offset:2px}
+.hint,small{color:var(--soft);font-size:14px}
+.hint{margin:8px 0 0}
+
+/* The meter's face: controls, display and statistics on one body */
+#face{background:var(--face);color:var(--face-ink);padding-bottom:20px}
+#face button{border-color:var(--face-line)}
+#face :focus-visible{outline-color:#fff}
+header{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-block:12px}
+.site-nav{font-size:13px;line-height:24px}
+.site-nav a{color:var(--face-soft);text-decoration:none}
+.site-nav a:hover{color:var(--face-ink)}
+.site-nav a+a{margin-left:7px}
+@media(display-mode:standalone),(display-mode:fullscreen){.site-nav{display:none}}  /* installed: there is no site around it */
+#title{display:flex;align-items:baseline;gap:20px}
+#status{margin:0;color:var(--face-soft)}
+#face #connect{font-weight:600;padding-inline:24px;min-width:128px}
+[data-state=off] #connect,[data-state=demo] #connect{background:#fff;color:#191919}
+#notice{background:var(--warn);color:var(--warn-ink);margin-bottom:16px}
+#notice .wrap{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;padding-block:12px}
+#notice p{margin:0;flex:1 1 320px;max-width:90ch}
+#codeForm{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#code{min-height:44px;padding:0 12px;border:1px solid currentColor;border-radius:6px;background:none;letter-spacing:.2em}
+#face #codeForm button{border-color:currentColor}
+#face #notice :focus-visible{outline-color:currentColor}
+.instrument{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:28px}
+
+#lcd{background:var(--lcd);color:var(--seg);border-radius:8px;padding:16px 24px 18px;display:grid;grid-template-rows:auto 1fr auto;gap:10px;box-shadow:inset 0 2px 8px #0005}
+#lcd .row{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:28px}
+#fn{font-size:22px;font-weight:600}
+#face #lcd button{border-color:#12150f66;min-height:40px}
+#lcd :focus-visible{outline-color:#12150f}
+#digits{display:flex;align-items:flex-end;justify-content:flex-end;gap:16px;align-self:center}
+#digits svg{flex:0 1 auto;height:clamp(84px,17vw,190px);max-width:78%}
+#unit{font-size:clamp(28px,5vw,60px);line-height:1;font-weight:600;min-width:1.6em}
+#flags{display:flex;flex-wrap:wrap;gap:6px;font-size:15px;font-weight:600}
+#flags span{border:1.5px solid currentColor;border-radius:4px;padding:0 7px}
+#age{margin-left:auto;font-size:15px}
+#lcd.stale #digits{opacity:.52}
+#lcd:fullscreen{border-radius:0;padding:4vmin;align-content:stretch}
+#lcd:fullscreen #digits svg{height:auto;width:78vw;max-width:none;max-height:64vh}
+#lcd:fullscreen #unit{font-size:9vw}
+#lcd:fullscreen :is(#fn,#flags,#age){font-size:4vmin}
+
+#stats{display:flex;flex-direction:column;justify-content:space-between;gap:12px;align-items:stretch}
+#stats dl{margin:0}
+#stats dl div{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+#stats dt,#since{color:var(--face-soft)}
+#stats dd{margin:0;font-size:26px;line-height:1.45;font-variant-numeric:tabular-nums;white-space:nowrap}
+#since{font-size:14px;margin:0 0 8px}
+
+main{padding-block:20px 40px;display:grid;gap:20px}
+.panel{background:var(--panel);border-radius:8px;padding:18px 20px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bar h2{flex:1 1 200px}
+#span{display:flex;border:1px solid var(--line);border-radius:6px;padding:0;margin:0;overflow:hidden}
+#span legend{position:absolute;clip-path:inset(50%)}
+#span label{flex:1 0 auto;position:relative}
+#span label+label{border-left:1px solid var(--line)}
+#span input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
+#span span{display:grid;place-content:center;min-height:42px;padding:0 13px;white-space:nowrap}
+#span input:checked+span{background:var(--ink);color:var(--page)}
+#span input:focus-visible+span{outline:3px solid var(--series);outline-offset:-3px}
+#pause{min-width:128px}
+#plot{position:relative;margin-top:12px}
+#chart{display:block;width:100%;height:clamp(260px,42vh,460px);touch-action:pan-y;cursor:crosshair;user-select:none;-webkit-user-select:none;border-radius:4px}
+#chart text{fill:var(--soft);font:13px var(--font);font-variant-numeric:tabular-nums}
+#tip{position:absolute;top:8px;pointer-events:none;background:var(--ink);color:var(--page);border-radius:6px;padding:5px 10px;font-size:14px;white-space:nowrap}
+#tip b{display:block;font-size:18px;line-height:1.25}
+#empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--soft);padding:20px}
+#empty p{margin:0 0 12px;max-width:46ch}
+#empty button{color:var(--ink)}
+
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.two .panel{display:grid;gap:14px}
+#logInfo{margin:0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:5px 12px 5px 0;border-bottom:1px solid var(--line);font-weight:400}
+th{color:var(--soft)}
+#table td{white-space:nowrap}
+:is(#table,#info) :last-child:is(th,td){padding-right:0}
+#info td{text-align:right}
+#info button{min-height:36px;padding-inline:10px;margin-left:10px}
+.check{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.check input{width:22px;height:22px;margin:1px 0 0;flex:none;accent-color:var(--series);cursor:pointer}
+.check small{display:block;line-height:1.35}
+.scroll{overflow-x:auto}
+details{margin-top:12px}
+summary{cursor:pointer;min-height:32px;width:max-content}
+
+@media(max-width:820px){
+  .wrap{padding-inline:12px}
+  .two,.instrument{grid-template-columns:minmax(0,1fr)}
+  .instrument{gap:14px}
+  header{gap:12px;padding-block:6px 10px}
+  #title{display:block}
+  #lcd{padding:12px 14px 14px}
+  #digits{gap:8px}
+  #stats{gap:8px}
+  #stats dl{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px}
+  #stats dd{font-size:20px}
+  #statsFoot{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  #since{margin:0}
+  .panel{padding:14px}
+  .bar h2{flex:1}
+  #span{flex:1 1 100%;order:1}
+  #span span{padding:0 4px}
+  #logPanel button{flex:1 0 auto}
+  main{padding-block:12px 32px;gap:12px}
+  .two{gap:12px}
+}
+@media(max-width:480px){
+  #stats dl div{flex-direction:column;gap:0}
+  #stats dt{font-size:14px;line-height:1.3}
+  #stats dd{line-height:1.25}
+  #table table{font-size:14px}
+  #table :is(th,td){padding-right:6px}
+}
+@media(prefers-reduced-motion:no-preference){#lcd #digits{transition:opacity .2s}}
+</style>
+</head>
+<body data-state="off">
+<div id="face">
+  <header class="wrap">
+    <div>
+      <nav class="site-nav"><a href="../index.html" title="Back to Tools">&larr; Tools</a><a href="../index.html#disclaimer" title="Accuracy and warranty disclaimer">· No warranty</a></nav>
+      <div id="title"><h1>BM78x Live</h1><p id="status" role="status">Not connected</p></div>
+    </div>
+    <button id="connect">Connect</button>
+  </header>
+  <div id="notice" role="alert" hidden><div class="wrap">
+    <p id="noticeText"></p>
+    <form id="codeForm" hidden>
+      <label for="code">Connection code</label>
+      <input id="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" size="5" required autocomplete="off">
+      <button>Try again</button>
+    </form>
+  </div></div>
+  <div class="wrap instrument">
+    <section id="lcd" class="stale" aria-label="Meter display">
+      <div class="row"><span id="fn">No reading</span><button id="big">Full screen</button></div>
+      <div id="digits" role="img" aria-label="No reading"></div>
+      <div class="row"><div id="flags"></div><span id="age"></span></div>
+    </section>
+    <section id="stats" aria-label="Statistics">
+      <dl>
+        <div><dt>Max</dt><dd id="sMax">–</dd></div>
+        <div><dt>Average</dt><dd id="sAvg">–</dd></div>
+        <div><dt>Min</dt><dd id="sMin">–</dd></div>
+        <div><dt>Max − min</dt><dd id="sSpan">–</dd></div>
+      </dl>
+      <div id="statsFoot"><p id="since">No readings yet</p><button id="reset" disabled>Reset statistics</button></div>
+    </section>
+  </div>
+</div>
+
+<main class="wrap">
+  <section class="panel" aria-labelledby="chartTitle">
+    <div class="bar">
+      <h2 id="chartTitle">Chart</h2>
+      <fieldset id="span"><legend>Time range</legend>
+        <label><input type="radio" name="span" value="30"><span>30 s</span></label>
+        <label><input type="radio" name="span" value="60"><span>1 min</span></label>
+        <label><input type="radio" name="span" value="300" checked><span>5 min</span></label>
+        <label><input type="radio" name="span" value="900"><span>15 min</span></label>
+        <label><input type="radio" name="span" value="3600"><span>1 h</span></label>
+        <label><input type="radio" name="span" value="0"><span>All</span></label>
+      </fieldset>
+      <button id="pause" aria-pressed="false" disabled>Pause chart</button>
+    </div>
+    <div id="plot">
+      <svg id="chart" tabindex="0" role="img" aria-label="Chart of readings over time. Use the left and right arrow keys to step through readings, Escape to go back to live."></svg>
+      <div id="tip" hidden><b></b><span></span></div>
+      <div id="empty">
+        <p>Turn on Bluetooth on the meter (hold Δ for a second), close the Brymen phone app, then press Connect.</p>
+        <div><button id="demo">Show demo data</button></div>
+      </div>
+    </div>
+    <p class="hint">Drag across the chart to zoom in, double-click to go back to live. Turning the dial starts a new chart; the log keeps everything.</p>
+    <details id="table"><summary>Chart as a table</summary>
+      <div class="scroll"><table><thead><tr><th>From</th><th>Min</th><th>Average</th><th>Max</th></tr></thead><tbody></tbody></table></div>
+    </details>
+  </section>
+
+  <div class="two">
+    <section class="panel" id="logPanel" aria-labelledby="logTitle">
+      <h2 id="logTitle">Log</h2>
+      <p id="logInfo">Nothing logged yet</p>
+      <div class="bar">
+        <button id="saveLog" disabled>Save log as CSV</button>
+        <button id="saveChart" disabled>Save visible chart as CSV</button>
+        <button id="clear" disabled>Clear log</button>
+      </div>
+      <label class="check"><input type="checkbox" data-setting="logging"><span>Log every reading<small>Stays in this browser, also after you close the page</small></span></label>
+      <label class="check"><input type="checkbox" data-setting="commas"><span>CSV with decimal commas<small>For Excel set to Czech, German, French and similar</small></span></label>
+    </section>
+    <section class="panel" aria-labelledby="meterTitle">
+      <h2 id="meterTitle">Meter</h2>
+      <table id="info"><tbody>
+        <tr><th scope="row">Name</th><td><span id="iName">–</span><button id="other" hidden>Change</button></td></tr>
+        <tr><th scope="row">Firmware</th><td id="iFw">–</td></tr>
+        <tr><th scope="row">Battery</th><td id="iBat">–</td></tr>
+        <tr><th scope="row">Readings</th><td id="iRate">–</td></tr>
+        <tr><th scope="row">Clock</th><td><span id="iClock">–</span><button id="setClock" disabled>Set clock</button></td></tr>
+      </tbody></table>
+      <label class="check"><input type="checkbox" data-setting="setClock"><span>Set the meter's clock when connecting<small>The meter forgets the time whenever it is switched off</small></span></label>
+      <label class="check"><input type="checkbox" data-setting="stayAwake"><span>Keep the screen on while connected</span></label>
+    </section>
+  </div>
+</main>
+
+<script id="protocol">
+/* Brymen BM78xBT (BM787BT, BM788BT) Bluetooth protocol: packets in, packets out.
+   No page and no Bluetooth calls in here, so validate.mjs can run this block in Node.
+
+   Sources: Brymen's "BM78xBT Wireless Communication Protocol" r4, the capture notes in
+   github.com/antoinecellerier/dmm-tools (docs/research/bm78xbt), and a BM788BT with firmware 1.0.5. */
+'use strict';
+const BM78x = (() => {
+
+const SERVICE = '0003cdd0-0000-1000-8000-00805f9b0131';
+const COMMAND = '0003cdd4-0000-1000-8000-00805f9b0131';  // write a command here, then read its answer
+const NOTIFY  = '0003cdd5-0000-1000-8000-00805f9b0131';  // readings arrive here after login
+/* Advertised even by a renamed meter: the radio maker's company number, then "BM" and series 0x0B. */
+const ADVERT = {companyIdentifier: 0x0131, dataPrefix: new Uint8Array([0x42, 0x4D, 0x0B])};
+const GET_FIRMWARE = 0x0004, SET_CLOCK = 0x0010, GET_ADDRESS = 0x0101, LOGIN = 0x0151;
+const FAILED = 0x8001, NOT_ACCEPTED = 0x8000;  // the second one is also the answer to anything sent before login
+const ERRORS = ['checksum error', 'invalid channel', 'value out of range', 'wrong code', 'wrong code', 'invalid arguments', 'not permitted'];
+
+const FUNCTIONS = {
+  0x0000: 'Wrong input jack',  // sent with "InEr" while a lead sits in a jack that doesn't fit the dial
+  0x0200: 'LoZ AC V', 0x0201: 'LoZ DC V', 0x0203: 'AutoCheck',
+  0x0300: 'AC V', 0x0301: 'DC V', 0x0302: 'DC+AC V', 0x0400: 'AC mV', 0x0401: 'DC mV', 0x0402: 'DC+AC mV',
+  0x0500: 'AC µA', 0x0501: 'DC µA', 0x0502: 'DC+AC µA', 0x0600: 'AC mA', 0x0601: 'DC mA', 0x0602: 'DC+AC mA',
+  0x0608: '% 4~20mA', 0x0700: 'AC A', 0x0701: 'DC A', 0x0702: 'DC+AC A',
+  0x0C00: 'Temp T1', 0x0C01: 'Temp T2', 0x0C02: 'Temp T1-T2', 0x0D00: 'Resistance', 0x0E00: 'Capacitance',
+  0x0F00: 'Continuity', 0x1000: 'Diode', 0x1100: 'Conductance', 0x1200: 'Duty cycle', 0x1300: 'Logic Hz',
+  0x1700: 'VFD Hz', 0x1701: 'VFD AC V', 0x2200: 'EF-Lo', 0x2201: 'EF-Hi', 0x2300: 'Line Hz',
+  0x0303: 'V Hz', 0x0503: 'µA Hz', 0x0603: 'mA Hz', 0x0703: 'A Hz'};  // Brymen lists these too, but a BM788BT sends Line Hz
+const UNITS = {0: '', 2: 'V', 3: 'A', 4: 'Ω', 5: 'S', 6: 'F', 8: 'Hz', 0x0A: '%', 0x14: '°C', 0x15: '°F', 0x4F: '%4~20mA'};
+const PREFIXES = {'-12': 'p', '-9': 'n', '-6': 'µ', '-3': 'm', 0: '', 3: 'k', 6: 'M', 9: 'G'};
+const WORDS = ['OL', 'Auto', 'InEr', '-', '--', '---', '----', '-----', 'diSC', 'CALi', 'EF-H', 'EF-L', 'rS-3', 'SoC', 'SoH', 'bAd'];
+const FLAGS = [[14, 0x10, 'AUTO'], [14, 0x20, 'HOLD'], [14, 0x08, 'AUTO-HOLD'], [14, 0x40, 'REL'], [14, 0x80, 'CREST'],
+               [15, 0x10, 'REC'], [15, 0x08, 'MAX'], [15, 0x04, 'MIN'], [15, 0x02, 'AVG'],
+               [16, 0x01, 'LOW-BATTERY']];  // not from the meter: see startReadings()
+
+/* ---------- Framing: FF, 01 or 02, length, type, ..., CRC-16/MODBUS (low byte first), FF 03 ---------- */
+function crc16(bytes) {
+  let crc = 0xFFFF;
+  for (const b of bytes) { crc ^= b; for (let i = 0; i < 8; i++) crc = crc & 1 ? (crc >> 1) ^ 0xA001 : crc >> 1; }
+  return crc;
+}
+function isValid(p) {
+  const n = p.length, crc = crc16(p.subarray(2, n - 4));
+  return n > 7 && p[0] === 0xFF && p[2] === n && p[n - 4] === (crc & 255) && p[n - 3] === crc >> 8 && p[n - 2] === 0xFF && p[n - 1] === 3;
+}
+function seal(p) {  // fills in the checksum and the end bytes
+  const n = p.length, crc = crc16(p.subarray(2, n - 4));
+  p.set([crc & 255, crc >> 8, 0xFF, 3], n - 4);
+  return p;
+}
+
+/* Cuts the notification stream into valid packets. The meter sends 152 bytes at a time: a 24-byte info packet,
+   a 32-byte reading and zeros. They normally arrive as one notification, but may come in pieces. */
+class Packets {
+  rest = new Uint8Array(0);
+  push(chunk) {
+    const data = new Uint8Array(this.rest.length + chunk.length), found = [];
+    data.set(this.rest); data.set(chunk, this.rest.length);
+    let i = 0;
+    while (i < data.length) {
+      const size = data[i + 2];  // undefined when the data ends before it
+      if (data[i] !== 0xFF || (size !== undefined && size !== 24 && size !== 32)) { i++; continue; }
+      if (size === undefined || i + size > data.length) break;  // the rest is still to come
+      const p = data.slice(i, i + size);
+      if (isValid(p)) { found.push(p); i += size; } else i++;
+    }
+    this.rest = data.slice(i);
+    return found;
+  }
+}
+const isInfo = p => p[3] === 4 && p.length === 24, isReading = p => p[3] === 5 && p.length === 32;
+const batteryLow = info => info[12] === 2;
+
+/* ---------- Commands ---------- */
+function commandPacket(address, code, args = []) {
+  const p = new Uint8Array(32);
+  p.set([0xFF, 1, 0x20, 1, 1, ...address, code & 255, code >> 8, 1, ...args]);
+  return seal(p);
+}
+function parseReply(p) {
+  if (p.length !== 32 || p[3] !== 2 || !isValid(p)) return null;
+  const code = p[11] | p[12] << 8, args = p.slice(14, 28);
+  if (code !== FAILED && code !== NOT_ACCEPTED) return {to: code, ok: true, address: p.slice(5, 11), args};
+  return {to: args[0] | args[1] << 8, ok: false, error: code === FAILED ? args[2] : null,
+    reason: code === FAILED ? ERRORS[args[2]] ?? `error ${args[2]}` : 'command not accepted'};
+}
+/* Digits go as values 0-9. Brymen's app sends them last digit first, other software in order, and the document
+   doesn't say, so both are worth a try. For the default 0000 there is only one. */
+function loginOrders(code) {
+  const digits = [...code].map(Number), reversed = [...digits].reverse();
+  return String(digits) === String(reversed) ? [digits] : [reversed, digits];
+}
+const clockArgs = d => [d.getSeconds(), d.getMinutes(), d.getHours(), d.getDate(), d.getDay() || 7, d.getMonth() + 1, d.getFullYear() - 2000];
+
+/* ---------- Readings ---------- */
+function decode(p) {
+  const main = p[18], digits = p[27], point = p[24], exp = p[25] << 24 >> 24, base = UNITS[p[26]] ?? `unit ${p[26]}`;
+  const decimals = point ? Math.max(0, digits - point) : 0;  // point = digits before the decimal point
+  const count = (p[21] | p[22] << 8 | p[23] << 16) << 8 >> 8, minus = count < 0 || p[15] & 0x40 ? '-' : '';
+  const fn = FUNCTIONS[main << 8 | p[20]] ?? `Function ${main}/${p[20]}`, extremes = p[15] & 0x0E;
+  let text, shown = null;
+  if (p[15] & 0x20) text = main === 0x0C ? '-'.repeat(digits) : minus + 'OL';  // an open thermocouple shows dashes
+  else if (p[14] & 4) text = WORDS[count] ?? `?${count}`;
+  else { text = minus + (Math.abs(count) / 10 ** decimals).toFixed(decimals); shown = Number(text); }
+  return {
+    fn, text,                                          // what the display says: "41.7", "OL", "Auto"
+    shown,                                             // the same as a number, null if it isn't one
+    value: shown === null ? NaN : shown * 10 ** exp,   // in V, A, Ω, ... so that ranges can share a chart
+    unit: (PREFIXES[exp] ?? '?') + base, base, exp, digits, decimals,
+    room: 10 ** ((point || digits) + exp),             // the range has room for values below this
+    flags: FLAGS.filter(([i, bit]) => p[i] & bit).map(f => f[2]),
+    quantity: fn + (p[14] & 0x40 ? ' relative' : '') + (p[14] & 0x80 ? ' peak' : ''),
+    peak: !!(p[14] & 0x80),                            // CREST: the highest or the lowest peak so far, whichever the meter is told to show
+    /* Not a new measurement: frozen by HOLD, or REC is showing its stored MAX, MIN or AVG. All three lit means live. */
+    held: !!(p[14] & 0x20) || !!(p[15] & 0x10 && extremes && extremes !== 0x0E),
+  };
+}
+/* Same dial position, unit and REL/CREST mode, so both readings belong on one chart. Changing range is fine.
+   Function 0 ("InEr") is a warning that can interrupt any function, not a function of its own. */
+const sameQuantity = (a, b) => a[18] === b[18] && a[20] === b[20] && a[26] === b[26] && (a[14] & 0xC0) === (b[14] & 0xC0);
+const isWarning = p => p[18] === 0;
+
+function meterClock(p) {
+  const t = (p[8] | p[9] << 8 | p[10] << 16 | p[11] << 24) >>> 0, d = p[12] | p[13] << 8, pad = (n, w = 2) => String(n).padStart(w, '0');
+  const year = 2000 + (d >> 9), month = d >> 5 & 15, day = d & 31, hour = t >>> 22 & 31, minute = t >>> 16 & 63, second = t >>> 10 & 63, ms = t & 1023;
+  return {time: new Date(year, month - 1, day, hour, minute, second, ms).getTime(),
+    text: `${year}-${pad(month)}-${pad(day)} ${pad(hour)}:${pad(minute)}:${pad(second)}.${pad(ms, 3)}`};
+}
+
+return {SERVICE, COMMAND, NOTIFY, ADVERT, GET_FIRMWARE, SET_CLOCK, GET_ADDRESS, LOGIN, PREFIXES,
+  crc16, isValid, seal, Packets, isInfo, isReading, batteryLow, commandPacket, parseReply, loginOrders, clockArgs,
+  decode, sameQuantity, isWarning, meterClock};
+})();
+</script>
+<script>
+/* BM78x Live: Bluetooth link, log, display and chart. The packet format is in the block above. */
+'use strict';
+{
+const B = BM78x, PACKET = 32;
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const bytesOf = view => new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+
+/* ---------- Settings, remembered in this browser ---------- */
+const settings = {code: '0000', logging: true, setClock: true, stayAwake: true, commas: (1.5).toLocaleString().includes(',')};
+try { Object.assign(settings, JSON.parse(localStorage.getItem('bm78x-live'))); } catch { /* storage is blocked: use the defaults */ }
+function saveSettings() { try { localStorage.setItem('bm78x-live', JSON.stringify(settings)); } catch { /* same */ } }
+for (const box of document.querySelectorAll('[data-setting]')) {
+  box.checked = settings[box.dataset.setting];
+  box.addEventListener('change', () => { settings[box.dataset.setting] = box.checked; saveSettings(); keepAwake(); dirty(); });
+}
+
+/* ---------- Bluetooth link ---------- */
+class CodeRefused extends Error {}
+const STATES = {  // status line, button
+  off: ['Not connected', 'Connect'], connecting: ['Connecting…', 'Cancel'], live: ['Connected', 'Disconnect'],
+  lost: ['Connection lost, reconnecting…', 'Disconnect'], demo: ['Demo with simulated readings', 'Connect']};
+let state = 'off', device = null, link = null, session = 0, onDrop = () => {};
+let heard = 0, clockError = 0;  // heard: when the last reading came in
+
+/* One command at a time: write it, then read until its answer shows up. */
+function ask(code, args) {
+  const mine = link;
+  if (!mine) return Promise.reject(new Error('not connected'));
+  const job = mine.queue.then(async () => {
+    await mine.command.writeValueWithResponse(B.commandPacket(mine.address, code, args));
+    for (let i = 0; i < 25; i++) {
+      await sleep(60);
+      const reply = B.parseReply(bytesOf(await mine.command.readValue()));
+      if (reply?.to !== code) continue;
+      if (reply.ok) return reply;
+      throw code === B.LOGIN && (reply.error === 3 || reply.error === 4) ? new CodeRefused() : new Error(reply.reason);
+    }
+    throw new Error('the meter did not answer');
+  });
+  mine.queue = job.catch(() => {});
+  return job;
+}
+async function login() {
+  const orders = B.loginOrders(settings.code);
+  for (const digits of orders) {
+    try { return await ask(B.LOGIN, digits); }
+    catch (e) { if (!(e instanceof CodeRefused) || digits === orders.at(-1)) throw e; }
+  }
+}
+
+/* What a BM788BT and Windows do, seen in some three hundred connections:
+   - The meter drops about one new link in six within a second. Connecting again right away works.
+   - Windows ends a closed link only after 3 seconds, and one in twenty only after 12.6. Until then connect() hands it
+     out again at once, but nothing works on it, and closing it again changes nothing. It ends with a normal
+     disconnect event, so wait for that.
+   - A link that dropped by itself can be handed out again too. That one has to be closed.
+   A real link takes at least 40 ms to set up, which tells them apart. */
+let closed = -1e9, leftovers = 0;  // when a link was last closed from this side; how many leftovers came in a row
+const limit = (ms, promise) => Promise.race([promise, sleep(ms).then(() => { throw new Error('no answer in time'); })]);
+
+/* connect() waits for a meter that is away, and can't be cancelled. If it gets through when nobody wants the link
+   any more, hang up, because the meter takes only one connection. */
+async function reach(wanted) {
+  const server = await device.gatt.connect();
+  if (wanted()) return server;
+  if (state === 'off' || state === 'demo' || server !== device?.gatt) server.disconnect();
+  throw new Error('connected too late');
+}
+async function openLink(wanted) {
+  const asked = performance.now(), server = await limit(60000, reach(wanted));
+  if (performance.now() - asked >= 20) { closed = -1e9; leftovers = 0; }  // a real one, so any older one is gone
+  else if (leftovers++ < 3) {  // but take the fourth, in case real links are this quick somewhere
+    const rest = closed + 6000 - performance.now(); closed = -1e9;
+    if (rest > 0) await limit(rest, new Promise(() => {}));  // it should end by then, and stayConnected() will notice
+    throw new Error('got a leftover link');  // gets it closed, if it is still there
+  }
+  await limit(10000, startReadings(server));
+}
+async function startReadings(server) {
+  const service = await server.getPrimaryService(B.SERVICE);
+  const mine = link = {command: await service.getCharacteristic(B.COMMAND), address: new Uint8Array(6), queue: Promise.resolve()};
+  mine.address = (await ask(B.GET_ADDRESS)).address;  // web pages can't see the Bluetooth address, so ask the meter
+  await login();
+  const notify = await service.getCharacteristic(B.NOTIFY), packets = new B.Packets();
+  let low = false;  // comes in the info packet. The reading takes it along in byte 16, which the meter leaves 0, so the log has it too
+  const first = new Promise(ok => notify.addEventListener('characteristicvaluechanged', e => {
+    if (link !== mine) return;
+    for (const p of packets.push(bytesOf(e.target.value))) {
+      if (B.isInfo(p)) low = B.batteryLow(p);
+      if (B.isReading(p)) { p[16] = +low; receive(p); ok(); }
+    }
+  }));
+  await notify.startNotifications();
+  await first;
+}
+/* Owns the link until the user ends it, and keeps trying whenever there is none. */
+async function stayConnected() {
+  const mine = ++session;
+  let worked = false, tries = 0, current;
+  hideNotice(); stopDemo();
+  setTimeout(() => {
+    if (mine === session && state === 'connecting') notice("The meter isn't answering. Check that its Bluetooth symbol is on (hold Δ for a second) and that no other phone or computer is connected to it. This page keeps trying.");
+  }, 10000);
+  while (mine === session) {
+    setState(worked ? 'lost' : 'connecting');
+    if (tries++ > 3) await sleep(Math.min(5000, 30 * 2 ** tries));  // not before: speed matters, see above
+    if (mine !== session) return;
+    const attempt = current = {}, dropped = new Promise(r => { onDrop = r; });
+    try {  // usually takes two or three seconds
+      await Promise.race([openLink(() => mine === session && attempt === current), dropped.then(() => { throw new Error('the link dropped'); })]);
+      if (mine !== session) return;
+      worked = true; tries = 0; hideNotice(); setState('live');
+      settleIn().catch(e => console.warn('After connecting:', e));
+      await dropped;
+    } catch (e) {
+      if (mine !== session) return;
+      console.warn('Connection attempt:', e);
+      if (e instanceof CodeRefused) { stop(); return askCode(); }
+    }
+    if (mine !== session) return;
+    current = null; release(); log.flush();
+  }
+}
+function release() {  // the meter takes one connection, so never leave a dead one open
+  link = null;
+  if (device?.gatt.connected) closed = performance.now();
+  device?.gatt.disconnect();
+}
+function stop() { session++; release(); setState('off'); log.flush(); }
+
+async function settleIn() {  // things that can wait until readings are on screen
+  saveSettings();  // the code worked
+  navigator.storage?.persist?.();  // asks the browser not to evict the log
+  const [patch, minor, major] = (await ask(B.GET_FIRMWARE)).args;
+  $('iFw').textContent = `${major}.${minor}.${patch}`;
+  if (settings.setClock && Math.abs(clockError) > 1000) await setClock();
+}
+/* The command sets whole seconds and the meter's milliseconds just run on. So the clock can't be set exactly, but
+   choosing the right second leaves less than half a second of error. Sent well inside one of the meter's seconds. */
+async function setClock() {
+  await link?.queue;
+  const error = ((clockError % 1000) + 1500) % 1000 - 500;
+  await sleep((1400 - (Date.now() + error) % 1000) % 1000);
+  await ask(B.SET_CLOCK, B.clockArgs(new Date(Date.now() + error)));
+}
+
+function setState(next) {
+  state = document.body.dataset.state = next;
+  const [status, button] = STATES[next];
+  $('status').textContent = next === 'live' ? `Connected to ${device.name || 'the meter'}` : status;
+  $('connect').textContent = button;
+  $('setClock').disabled = next !== 'live';
+  $('other').hidden = !device; if (device) $('iName').textContent = device.name || 'unnamed';
+  keepAwake(); dirty();
+}
+let awake = null;
+function keepAwake() {
+  const on = settings.stayAwake && !document.hidden && (state === 'live' || (state === 'lost' && performance.now() - heard < 300000));  // the meter may be off for good
+  if (on) awake ??= navigator.wakeLock?.request('screen').then(lock => { lock.addEventListener('release', () => { awake = null; }); return lock; }).catch(() => { awake = null; });
+  else awake?.then(lock => lock?.release());
+}
+
+function notice(text) { $('noticeText').textContent = text; $('notice').hidden = false; }
+function hideNotice() { $('notice').hidden = $('codeForm').hidden = true; }
+function askCode() {
+  notice(`The meter refused the code ${settings.code}. Enter the 4-digit code that was set in the Brymen app.`);
+  $('codeForm').hidden = false; $('code').value = ''; $('code').focus();
+}
+function explainBrowser() {
+  notice(window.isSecureContext
+    ? 'This browser has no Web Bluetooth. Open the page in Chrome or Edge on Windows, macOS, ChromeOS or Android. iPhone and iPad don\'t support it.'
+    : 'Browsers only allow Bluetooth on secure pages. Open this page over https:// or from localhost.');
+}
+async function choose() {
+  const picked = await navigator.bluetooth.requestDevice({
+    filters: [{manufacturerData: [B.ADVERT]}, {namePrefix: 'BM78'}], optionalServices: [B.SERVICE]});
+  if (picked === device) return;
+  if (device) newChart();  // another meter, another measurement
+  device = picked;
+  picked.addEventListener('gattserverdisconnected', () => { if (picked === device && !picked.gatt.connected) onDrop(); });  // not a late event of an older link
+}
+async function connect(pickAnother) {
+  if (!navigator.bluetooth) return explainBrowser();
+  try { if (pickAnother || !device) await choose(); }
+  catch (e) {
+    if (e.name !== 'NotFoundError') return notice(`Bluetooth isn't available: ${e.message}`);
+    return notice(await navigator.bluetooth.getAvailability()
+      ? 'No meter was chosen. If the list was empty, hold Δ on the meter until the Bluetooth symbol shows, and disconnect the Brymen phone app.'
+      : 'Bluetooth is switched off or missing on this device.');
+  }
+  await restored;
+  stayConnected();
+}
+$('connect').addEventListener('click', () => {
+  if (state === 'off' || state === 'demo') return connect();
+  const cancelled = state === 'connecting';
+  stop(); if (cancelled) device = null;  // the next Connect offers the list again
+});
+$('other').addEventListener('click', () => { stop(); connect(true); });
+$('codeForm').addEventListener('submit', e => { e.preventDefault(); settings.code = $('code').value; stayConnected(); });
+$('setClock').addEventListener('click', () => setClock().catch(e => notice(`The clock was not set: ${e.message}.`)));
+
+/* ---------- Log: every reading as the meter sent it, in IndexedDB, in blocks of a few seconds ---------- */
+const UNSAVED = 'bm78x-live-unsaved';
+const log = {
+  db: null, stored: 0, waiting: [], since: null, saving: null, tried: 0, failed: false,
+  get count() { return this.stored + this.waiting.length; },
+
+  async open() {
+    const request = indexedDB.open('bm78x-live', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('blocks', {autoIncrement: true});
+    this.db = await new Promise((ok, no) => { request.onsuccess = () => ok(request.result); request.onerror = () => no(request.error); });
+  },
+  use(mode, action) {  // resolves when the transaction is complete, so written data is really stored
+    return new Promise((ok, no) => {
+      const tx = this.db.transaction('blocks', mode), request = action(tx.objectStore('blocks'));
+      tx.oncomplete = () => ok(request.result); tx.onabort = tx.onerror = () => no(tx.error);
+    });
+  },
+  newest() { return this.use('readonly', store => store.openCursor(null, 'prev')); },
+  add(t, p) {
+    this.waiting.push([t, p]); this.since ??= t;
+    if (Math.abs(t - this.tried) > 5000) { this.tried = t; this.flush(); }
+  },
+  flush() { return this.saving ??= this.waiting.length ? this.save([...this.waiting]).finally(() => { this.saving = null; }) : null; },
+  async save(batch) {
+    const packets = new Uint8Array(batch.length * PACKET);
+    batch.forEach(([, p], i) => packets.set(p, i * PACKET));
+    try {
+      const last = (await this.newest())?.value, before = last ? last.before + last.times.length : 0;  // another tab may have added some
+      await this.use('readwrite', store => store.add({before, times: Float64Array.from(batch, ([t]) => t), packets}));
+      this.waiting.splice(0, batch.length); this.stored = before + batch.length;
+      if (this.failed) { this.failed = false; hideNotice(); }
+    } catch (e) {
+      if (!this.failed) notice("This browser can't store the log right now. Readings are kept until you close the page, so save a CSV before that.");
+      this.failed = true; console.warn('Log:', e);
+    }
+    dirty();
+  },
+  /* A tab that is being closed is gone before IndexedDB has written anything, but localStorage is immediate.
+     So the readings of the last few seconds wait there for the next visit. */
+  park() { try { if (this.waiting.length) localStorage.setItem(UNSAVED, JSON.stringify(this.waiting.map(([t, p]) => [t, ...p]))); } catch { /* full or blocked */ } },
+  async unpark() {
+    const parked = JSON.parse(localStorage.getItem(UNSAVED)) ?? [], last = (await this.newest())?.value.times.at(-1);
+    const from = parked.findLastIndex(([t]) => t === last) + 1;  // IndexedDB may have made it after all
+    this.waiting = parked.slice(from).map(([t, ...p]) => [t, Uint8Array.from(p)]);
+    await this.flush(); localStorage.removeItem(UNSAVED);
+  },
+  async *blocks() {  // oldest first
+    await this.flush();
+    for (let after = 0; this.db;) {
+      const range = IDBKeyRange.lowerBound(after, true);
+      const keys = await this.use('readonly', store => store.getAllKeys(range, 500));
+      if (!keys.length) break;
+      yield* await this.use('readonly', store => store.getAll(range, 500));
+      after = keys.at(-1);
+    }
+    if (this.waiting.length) yield {times: this.waiting.map(([t]) => t), packets: Uint8Array.from(this.waiting.flatMap(([, p]) => [...p]))};
+  },
+  async clear() {
+    await this.saving;
+    if (this.db) await this.use('readwrite', store => store.clear());
+    this.waiting = []; this.stored = 0; this.since = null;
+  },
+};
+/* After a reload, the last measurement returns to the chart (up to about three hours of it). */
+async function restore() {
+  await log.open(); await log.unpark();
+  const cursor = await log.newest();
+  if (!cursor) return;
+  const blocks = await log.use('readonly', store => store.getAll(IDBKeyRange.lowerBound(cursor.key - 2000)));
+  log.stored = blocks.at(-1).before + blocks.at(-1).times.length;
+  log.since = (await log.use('readonly', store => store.get(IDBKeyRange.lowerBound(0)))).times[0];
+  if (state === 'demo') return dirty();
+  const readings = blocks.flatMap(b => Array.from(b.times, (t, i) => [t, b.packets.subarray(i * PACKET, (i + 1) * PACKET)]));
+  let from = readings.length - 1;
+  while (from > 0 && continues(readings[from - 1], readings[from])) from--;
+  for (const [t, p] of readings.slice(from)) add(t, p);
+  restoredUntil = readings.at(-1)[0];
+}
+const BREAK = 600000;  // an old measurement is not continued after a pause of ten minutes
+/* How long the meter may be silent: it took up to 3.6 s to change function or range, but 5.9 to find the range of a capacitor. */
+const patience = r => r?.fn === 'Capacitance' ? 10000 : 5000;
+const continues = ([t0, p0], [t1, p1]) => t1 - t0 < BREAK && (B.sameQuantity(p0, p1) || B.isWarning(p0) || B.isWarning(p1));
+
+/* ---------- Readings on the chart: raw packets, plus time and value for fast drawing ---------- */
+class Trace {
+  n = 0; kind = null;  // kind: a packet that says what is being measured
+  t = new Float64Array(4096); v = new Float64Array(4096); p = new Uint8Array(4096 * PACKET);
+  push(t, v, p) {
+    if (this.n === this.t.length) this.n < 2 ** 20 ? this.grow() : this.forget(this.n >> 3);
+    this.t[this.n] = t; this.v[this.n] = v; this.p.set(p, this.n++ * PACKET);
+    if (!this.kind && !B.isWarning(p)) this.kind = p;
+  }
+  grow() { for (const k of ['t', 'v', 'p']) { const old = this[k]; this[k] = new old.constructor(old.length * 2); this[k].set(old); } }
+  forget(k) {  // a million readings (29 hours) is plenty for a chart; the log still has the rest
+    this.t.copyWithin(0, k, this.n); this.v.copyWithin(0, k, this.n); this.p.copyWithin(0, k * PACKET, this.n * PACKET); this.n -= k;
+  }
+  packet(i) { return this.p.subarray(i * PACKET, (i + 1) * PACKET); }
+  from(t) { let lo = 0, hi = this.n; while (lo < hi) { const m = (lo + hi) >> 1; this.t[m] < t ? lo = m + 1 : hi = m; } return lo; }  // first reading at or after t
+}
+let trace = new Trace(), stats = null, restoredUntil = null;
+let last = null, scale = null;  // newest reading, and newest one that is a number
+
+const newStats = t => ({since: t, n: 0, sum: 0, min: null, max: null});
+function newChart() { trace = new Trace(); stats = last = scale = zoom = hover = restoredUntil = null; setPaused(false); dirty(); }
+
+function receive(p) {
+  const t = Date.now();
+  heard = performance.now(); clockError = B.meterClock(p).time - t;
+  if (settings.logging) log.add(t, p);
+  if (restoredUntil && t - restoredUntil > BREAK) newChart();
+  restoredUntil = null;
+  add(t, p);
+}
+function add(t, p) {
+  if (trace.kind && !B.isWarning(p) && !B.sameQuantity(trace.kind, p)) newChart();
+  t = Math.max(t, last?.t ?? 0);  // the computer's clock may be set back
+  const r = {...B.decode(p), t, p}, counts = !r.held && r.shown !== null;
+  trace.push(t, counts ? r.value : NaN, p);
+  last = r; stats ??= newStats(t);
+  if (counts) {
+    scale = r; stats.n++; stats.sum += r.value;
+    if (!stats.min || r.value < stats.min.value) stats.min = r;
+    if (!stats.max || r.value > stats.max.value) stats.max = r;
+  }
+  dirty();
+}
+
+/* ---------- Seven-segment display ---------- */
+const SEG = {A: '12,2 52,2 46,10 18,10', B: '54,4 54,48 50,51 46,46 46,12', C: '54,96 54,52 50,51 46,54 46,88',
+  D: '12,98 52,98 46,90 18,90', E: '10,96 10,52 14,51 18,54 18,88', F: '10,4 10,48 14,51 18,46 18,12', G: '15,50 20,46 44,46 49,50 44,54 20,54'};
+const GLYPH = {0: 'ABCDEF', 1: 'BC', 2: 'ABGED', 3: 'ABGCD', 4: 'FGBC', 5: 'AFGCD', 6: 'AFGEDC', 7: 'ABC', 8: 'ABCDEFG', 9: 'ABCDFG',
+  '-': 'G', ' ': '', O: 'ABCDEF', L: 'FED', A: 'ABCEFG', u: 'CDE', t: 'DEFG', o: 'CDEG', I: 'EF', n: 'CEG', E: 'ADEFG', r: 'EG', F: 'AEFG',
+  H: 'BCEFG', S: 'AFGCD', C: 'ADEF', b: 'CDEFG', d: 'BCDEG', i: 'C', '?': 'ABGE'};
+function segments(text, cells) {
+  const out = [];
+  for (const ch of text) ch === '.' && out.length ? out.at(-1).dot = true : out.push({ch});
+  while (out.length < cells) out.unshift({ch: ' '});
+  const body = out.map((c, i) => {
+    const lit = GLYPH[c.ch] ?? '';
+    return `<g transform="translate(${i * 66})">` + Object.entries(SEG).map(([k, pts]) => `<polygon points="${pts}" opacity="${lit.includes(k) ? 1 : .045}"/>`).join('')
+      + `<circle cx="61" cy="94" r="5" opacity="${c.dot ? 1 : .045}"/></g>`;
+  }).join('');
+  return `<svg viewBox="-2 0 ${out.length * 66 + 14} 100" preserveAspectRatio="xMaxYMax" fill="currentColor" aria-hidden="true"><g transform="skewX(-5) translate(8)">${body}</g></svg>`;
+}
+
+/* ---------- Drawing ---------- */
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+const clockText = t => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+const dayText = t => new Date(t).toLocaleDateString([], {day: 'numeric', month: 'short'});
+const whenText = t => new Date(t).toDateString() === new Date().toDateString() ? clockText(t) : `${dayText(t)} ${clockText(t)}`;
+const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+const plural = n => `${n.toLocaleString()} reading${n === 1 ? '' : 's'}`;
+const label = r => `${r.text} ${r.unit}`;  // the meter's own digits, never rounded
+let pending = false, cost = 0, zoom = null, paused = null, hover = null, geo = null, drawn = '';
+
+function dirty() {  // redraws soon, but spends at most a fifth of the time on it
+  if (pending) return;
+  pending = true;
+  setTimeout(() => requestAnimationFrame(() => { pending = false; const t = performance.now(); render(); cost = performance.now() - t; }), cost * 4);
+}
+function setPaused(on) {
+  paused = on ? last?.t ?? Date.now() : null;
+  $('pause').setAttribute('aria-pressed', on);
+  $('pause').textContent = on ? 'Back to live' : 'Pause chart';
+}
+/* Writes a calculated value in the finest range the meter has used that has room for it. */
+function inRange(v, extra = 0) {
+  const step = r => r.exp - r.decimals, [a, b] = [stats.min, stats.max].sort((x, y) => step(x) - step(y));
+  const r = Math.abs(v) < a.room ? a : b;
+  return `${(v / 10 ** r.exp).toFixed(r.decimals + extra)} ${r.unit}`;
+}
+function render() {
+  const r = last, stale = !r || !(state === 'live' || state === 'demo') || Date.now() - r.t > patience(r);
+  for (const id of ['pause', 'reset', 'saveChart']) $(id).disabled = !r;
+  for (const id of ['saveLog', 'clear']) $(id).disabled = !log.count;
+  $('empty').hidden = !!r;
+
+  const look = r ? `${r.text}|${r.digits}` : '';
+  if (look !== drawn || !$('unit')) { drawn = look; $('digits').innerHTML = segments(r?.text ?? '----', (r?.digits ?? 4) + 1) + '<span id="unit"></span>'; }
+  setText('unit', r?.unit ?? ''); setText('fn', r?.fn ?? 'No reading');
+  const spoken = r ? `${r.fn} ${r.text} ${r.unit}` : 'No reading';
+  if ($('digits').ariaLabel !== spoken) $('digits').ariaLabel = spoken;
+  const flags = r?.flags ?? [];
+  if ($('flags').dataset.shown !== String(flags)) {
+    $('flags').dataset.shown = flags;
+    $('flags').replaceChildren(...flags.map(f => Object.assign(document.createElement('span'), {textContent: f})));
+  }
+  $('lcd').classList.toggle('stale', stale);
+  setText('age', r && stale ? `Last reading ${whenText(r.t)}` : '');
+
+  const some = stats?.n > 0;
+  setText('sMax', some ? label(stats.max) : '–'); setText('sMin', some ? label(stats.min) : '–');
+  setText('sAvg', some ? average(stats.sum, stats.n) : '–'); setText('sSpan', some ? inRange(stats.max.value - stats.min.value) : '–');
+  setText('since', stats ? `${plural(stats.n)} since ${whenText(stats.since)}` : 'No readings yet');
+
+  setText('logInfo', log.count ? `${plural(log.count)} since ${whenText(log.since)}` : 'Nothing logged yet');
+  setText('iBat', r && !stale && state === 'live' ? r.flags.includes('LOW-BATTERY') ? 'Low' : 'OK' : '–');
+  const clock = r && B.meterClock(r.p), today = clock && new Date(clock.time).toDateString() === new Date().toDateString();
+  setText('iClock', state === 'live' && r ? clock.text.slice(today ? 11 : 0, 19) : '–');  // the date only matters when it is wrong
+  const k = Math.max(0, trace.n - 20), rate = (trace.n - 1 - k) / (trace.t[trace.n - 1] - trace.t[k]) * 1000;
+  setText('iRate', stale || !(rate < Infinity) ? '–' : rate >= 1 ? `${rate.toFixed(1)} per second` : `one every ${(1 / rate).toFixed(1)} s`);
+  drawChart();
+  if ($('table').open) drawTable();
+}
+
+const average = (sum, n) => trace.kind && B.decode(trace.kind).peak ? '–' : inRange(sum / n, 1);  // of highest and lowest peaks it would mean nothing
+function niceStep(span, count) { const raw = span / count, p = 10 ** Math.floor(Math.log10(raw)), f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
+const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400].map(s => s * 1000);
+const timeStep = (span, count) => TIME_STEPS.find(s => span / s <= count) ?? TIME_STEPS.at(-1) * Math.ceil(span / count / TIME_STEPS.at(-1));
+function* timeTicks(t0, t1, step) {  // on round local times, also for steps of hours
+  const zone = new Date(t0).getTimezoneOffset() * 60000;
+  for (let t = Math.ceil((t0 - zone) / step) * step + zone; t <= t1; t += step) yield t;
+}
+function visible() {  // the time range on show
+  if (zoom) return zoom;
+  const first = trace.t[0], span = document.querySelector('[name=span]:checked').value * 1000;
+  const end = paused ?? trace.t[trace.n - 1], start = Math.max(first, span ? end - span : first);
+  return [start, Math.max(end, start + 10000)];
+}
+
+function drawChart() {
+  const svg = $('chart'), W = svg.clientWidth, H = svg.clientHeight, {t: T, v: V, n} = trace;
+  const quantity = trace.kind && B.decode(trace.kind);
+  setText('chartTitle', quantity ? `${quantity.quantity} over time` : 'Chart');
+  if (!n || !W) { svg.replaceChildren(); geo = null; $('tip').hidden = true; return; }
+  const [t0, t1] = visible(), from = Math.max(0, trace.from(t0) - 1), to = Math.min(n, trace.from(t1 + 1) + 1);
+
+  let lo = Infinity, hi = -Infinity;
+  for (let i = from; i < to; i++) { const v = V[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+  const numbers = lo <= hi;
+  if (!numbers) { lo = 0; hi = 1; }
+  const least = 10 * 10 ** ((scale?.exp ?? 0) - (scale?.decimals ?? 0));  // don't blow up last-digit flicker
+  const spare = Math.max((hi - lo) * .08, (least - (hi - lo)) / 2); lo -= spare; hi += spare;
+
+  // Axis unit: the meter's own, unless the visible values need another prefix.
+  const base = (scale ?? quantity)?.base ?? '', own = scale?.exp ?? 0;  // no scale yet if it starts with OL or a word
+  let exp = 0;
+  if (/^(V|A|Ω|S|F|Hz)$/.test(base)) {
+    const most = Math.max(Math.abs(lo), Math.abs(hi)), top = most / 10 ** own;
+    exp = top < 1.2 || top >= 1200 ? Math.max(-12, Math.min(9, 3 * Math.floor(Math.log10(most) / 3))) : own;
+  }
+  const k = 10 ** exp, axisUnit = B.PREFIXES[exp] + base;
+  const step = niceStep((hi - lo) / k, Math.max(3, H / 70)), places = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+  const ticks = []; if (numbers) for (let i = Math.ceil(lo / k / step); i * step <= hi / k; i++) ticks.push(i * step);
+  const labels = ticks.map(v => (Math.abs(v) < step / 2 ? 0 : v).toFixed(places));
+  const L = Math.max(...labels.map(s => s.length), axisUnit.length) * 8 + 14, R = 14, TOP = 26, BOTTOM = 28, width = W - L - R;
+  const x = t => L + (t - t0) / (t1 - t0) * width, y = v => TOP + (hi - v) / (hi - lo) * (H - TOP - BOTTOM);
+  geo = {L, R, W, H, t0, t1, x, y};
+
+  const dense = to - from > width * 2;
+  let d = '', open = false, before = 0, shown = 0, column = null, cMin, cMax;
+  const gap = patience(quantity), peaks = quantity?.peak;
+  const point = (X, v) => { d += `${open ? 'L' : 'M'}${X.toFixed(1)},${y(v).toFixed(1)}${open ? '' : 'h0'}`; open = true; };  // h0: a dot, if it stays alone
+  const flush = () => { if (column !== null) { point(column, cMin); if (cMax !== cMin) point(column, cMax); column = null; } };
+  for (let i = from; i < to; i++) {
+    const t = T[i], v = V[i], peak = peaks ? trace.p[i * PACKET + 15] & 0x0C : 0;  // MAX or MIN
+    if (v !== v || (before && (t - before > gap || peak !== shown))) { flush(); open = false; }  // no number, a gap in the readings, or the other peak
+    before = t; shown = peak;
+    if (v !== v) continue;
+    if (!dense) { point(x(t), v); continue; }
+    const c = Math.round(x(t));  // many readings per pixel: keep each column's extremes
+    if (c !== column) { flush(); column = c; cMin = cMax = v; } else { cMin = Math.min(cMin, v); cMax = Math.max(cMax, v); }
+  }
+  flush();
+
+  const times = [...timeTicks(t0, t1, timeStep(t1 - t0, Math.max(2, width / 80)))].filter(t => x(t) > L + 20 && x(t) < W - R - 20);
+  const newest = !zoom && !paused && last === scale;
+  svg.innerHTML = `<defs><clipPath id="clip"><rect x="${L}" y="0" width="${width + 8}" height="${H}"/></clipPath></defs>`
+    + ticks.map((v, i) => `<line x1="${L}" x2="${W - R}" y1="${y(v * k)}" y2="${y(v * k)}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v * k) + 4}" text-anchor="end">${labels[i]}</text>`).join('')
+    + (numbers ? `<text x="${L - 8}" y="14" text-anchor="end">${axisUnit}</text>` : `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">Nothing to draw here: the display showed no number</text>`)
+    + times.map(t => `<text x="${x(t)}" y="${H - 8}" text-anchor="middle">${clockText(t) === '00:00:00' ? dayText(t) : clockText(t)}</text>`).join('')
+    + `<g clip-path="url(#clip)"><path d="${d}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`
+    + (newest ? `<circle cx="${x(last.t)}" cy="${y(last.value)}" r="5" fill="var(--series)" stroke="var(--panel)" stroke-width="2"/>` : '')
+    + `</g><rect id="band" y="0" height="${H}" fill="var(--series)" opacity=".18" width="0"/><g id="cross"></g>`;
+  drawHover();
+}
+function drawHover() {  // hover is a time, so it stays put while new readings come in
+  const tip = $('tip'), cross = $('cross');
+  if (!cross) return;
+  const i = hover === null ? -1 : nearest(hover), t = trace.t[i];
+  if (i < 0 || t < geo.t0 || t > geo.t1) { cross.replaceChildren(); tip.hidden = true; return; }
+  const r = B.decode(trace.packet(i)), v = trace.v[i], X = geo.x(t);
+  cross.innerHTML = `<line x1="${X}" x2="${X}" y1="20" y2="${geo.H - 24}" stroke="var(--soft)"/>`
+    + (v !== v ? '' : `<circle cx="${X}" cy="${geo.y(v)}" r="5" fill="var(--series)" stroke="var(--panel)" stroke-width="2"/>`);
+  tip.firstElementChild.textContent = label(r); tip.lastElementChild.textContent = [clockText(t), ...r.flags].join(' ');
+  tip.hidden = false;
+  tip.style.left = `${X + tip.offsetWidth + 16 > geo.W ? X - tip.offsetWidth - 10 : X + 10}px`;
+}
+function nearest(t) { const i = trace.from(t); return i > 0 && (i === trace.n || t - trace.t[i - 1] < trace.t[i] - t) ? i - 1 : i; }
+
+function drawTable() {  // the visible chart range in at most a dozen rows
+  const rows = [];
+  if (trace.n && stats?.n) {
+    const [t0, t1] = visible(), step = timeStep(t1 - t0, 12);
+    for (const t of [t0, ...timeTicks(t0 + 1, t1, step)]) {
+      const end = Math.min(t1 + 1, t === t0 ? [...timeTicks(t0 + 1, t0 + step, step)][0] : t + step);
+      let n = 0, sum = 0, lo = -1, hi = -1;  // lo and hi: which readings are the extremes
+      for (let i = trace.from(t), e = trace.from(end); i < e; i++) {
+        const v = trace.v[i];
+        if (v !== v) continue;
+        n++; sum += v;
+        if (lo < 0 || v < trace.v[lo]) lo = i;
+        if (hi < 0 || v > trace.v[hi]) hi = i;
+      }
+      if (n) rows.unshift([clockText(t), label(B.decode(trace.packet(lo))), average(sum, n), label(B.decode(trace.packet(hi)))]);
+    }
+  }
+  $('table').querySelector('tbody').replaceChildren(...rows.map(cells => {
+    const row = document.createElement('tr');
+    for (const c of cells) row.insertCell().textContent = c;
+    return row;
+  }));
+}
+
+/* ---------- Chart controls ---------- */
+{
+  const svg = $('chart'); let dragX = null, wasLive = false;
+  const live = () => { zoom = hover = null; setPaused(false); dirty(); };
+  const localX = e => Math.min(geo.W - geo.R, Math.max(geo.L, e.clientX - svg.getBoundingClientRect().left));
+  const timeAt = X => geo.t0 + (X - geo.L) / (geo.W - geo.L - geo.R) * (geo.t1 - geo.t0);
+  svg.addEventListener('pointerdown', e => {
+    if (!geo || e.button) return;
+    dragX = localX(e); hover = timeAt(dragX); svg.setPointerCapture(e.pointerId);
+    wasLive = !paused && !zoom; if (wasLive) setPaused(true);  // hold still while selecting
+    drawHover();
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!geo) return;
+    const X = localX(e); hover = timeAt(X); drawHover();
+    if (dragX !== null) { $('band').setAttribute('x', Math.min(X, dragX)); $('band').setAttribute('width', Math.abs(X - dragX)); }
+  });
+  const finish = e => {
+    if (dragX === null || !geo) return;
+    const X = localX(e), a = timeAt(Math.min(X, dragX)), b = timeAt(Math.max(X, dragX)), moved = Math.abs(X - dragX) > 8;
+    dragX = null;
+    if (e.type === 'pointerup' && moved && b - a > 500) { zoom = [a, b]; hover = null; } else if (wasLive) setPaused(false);
+    dirty();
+  };
+  svg.addEventListener('pointerup', finish); svg.addEventListener('pointercancel', finish);
+  svg.addEventListener('pointerleave', e => { if (dragX === null && e.pointerType === 'mouse') { hover = null; drawHover(); } });  // a tap keeps its value on show
+  svg.addEventListener('dblclick', live);
+  svg.addEventListener('blur', () => { hover = null; drawHover(); });
+  svg.addEventListener('keydown', e => {
+    const move = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+    if (e.key === 'Escape') live();
+    if (!move || !geo) return;
+    e.preventDefault();
+    const a = trace.from(geo.t0), b = Math.min(trace.n, trace.from(geo.t1 + 1)) - 1;
+    hover = trace.t[hover === null ? b : Math.min(b, Math.max(a, nearest(hover) + move * (e.shiftKey ? 10 : 1)))]; drawHover();
+  });
+  $('pause').addEventListener('click', () => { if (paused === null) setPaused(true); else live(); dirty(); });
+  $('span').addEventListener('change', () => { if (zoom) live(); dirty(); });
+}
+$('reset').addEventListener('click', () => { stats = newStats(Date.now()); dirty(); });
+$('table').addEventListener('toggle', dirty);
+$('big').addEventListener('click', () => document.fullscreenElement ? document.exitFullscreen() : $('lcd').requestFullscreen().catch(() => {}));
+document.addEventListener('fullscreenchange', () => { $('big').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; });
+const sizeWatch = new ResizeObserver(dirty); sizeWatch.observe($('chart'));
+
+/* ---------- CSV ---------- */
+function csvRow(t, p) {  // the first six columns are those of read_meter.py, the command-line logger
+  const r = B.decode(p), d = new Date(t), comma = s => settings.commas ? s.replace('.', ',') : s;
+  const time = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}${settings.commas ? ' ' : 'T'}${clockText(t)}.${pad(d.getMilliseconds(), 3)}`;
+  return [comma(time), r.fn, comma(String(r.shown ?? '')), r.unit, comma(r.text), r.flags.join(' '), comma(B.meterClock(p).text)].join(settings.commas ? ';' : ',');
+}
+async function saveCsv(name, blocks) {
+  const parts = ['\ufeff', 'time,function,value,unit,display,flags,meter_rtc\r\n'.replaceAll(',', settings.commas ? ';' : ',')];  // the BOM lets Excel read °, Ω and µ
+  for await (const {times, packets} of blocks) {
+    let text = '';
+    for (let i = 0; i < times.length; i++) text += csvRow(times[i], packets.subarray(i * PACKET, (i + 1) * PACKET)) + '\r\n';
+    parts.push(text);
+  }
+  const d = new Date(), a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(parts, {type: 'text/csv'}));
+  a.download = `${name}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${clockText(d).replaceAll(':', '')}.csv`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+$('saveLog').addEventListener('click', () => saveCsv('bm78x-log', log.blocks()).catch(e => notice(`The log could not be read: ${e.message}`)));
+$('saveChart').addEventListener('click', () => {
+  const [t0, t1] = visible(), a = trace.from(t0), b = trace.from(t1 + 1);
+  saveCsv(state === 'demo' ? 'demo-chart' : 'bm78x-chart', [{times: trace.t.slice(a, b), packets: trace.p.slice(a * PACKET, b * PACKET)}]);
+});
+$('clear').addEventListener('click', async () => {
+  if (!confirm(`Delete all ${plural(log.count)} from this browser? This can't be undone.`)) return;
+  try { await log.clear(); if (state !== 'demo') newChart(); } catch (e) { notice(`The log could not be cleared: ${e.message}`); }
+  dirty();
+});
+
+/* ---------- Demo: simulated packets through the same decoder, never logged ---------- */
+let demoTimer = null;
+function demoPacket(value, t) {
+  const p = new Uint8Array(PACKET), raw = Math.round(value * 10), d = new Date(t);
+  const time = d.getHours() << 22 | d.getMinutes() << 16 | d.getSeconds() << 10 | d.getMilliseconds(), date = (d.getFullYear() - 2000) << 9 | (d.getMonth() + 1) << 5 | d.getDate();
+  p.set([0xFF, 2, PACKET, 5, 1, 0, 0, 1, time, time >> 8, time >> 16, time >> 24, date, date >> 8, 0, 0, 0, 1, 0x0C, 0, 0, raw, raw >> 8, raw >> 16, 3, 0, 0x14, 4]);
+  return B.seal(p);
+}
+function startDemo() {
+  stop(); hideNotice(); newChart(); setState('demo');
+  const t0 = Date.now() - 180000, value = s => 24 + 21 * (1 - Math.exp(-s / 45)) + .8 * Math.sin(s / 9) + (Math.random() - .5) * .15;
+  const next = t => add(t, demoPacket(value((t - t0) / 1000), t));
+  for (let t = t0; t < Date.now(); t += 100) next(t);
+  demoTimer = setInterval(() => next(Date.now()), 100);
+}
+function stopDemo() { if (demoTimer) { clearInterval(demoTimer); demoTimer = null; newChart(); } }
+$('demo').addEventListener('click', startDemo);
+
+/* ---------- Start ---------- */
+setInterval(() => {
+  if (state === 'live' && performance.now() - heard > patience(last) + 7000) release();  // connected but silent: start over
+  if (state === 'lost') keepAwake();
+  document.title = last && state === 'live' ? `${last.text} ${last.unit} · BM78x Live` : 'BM78x Live';
+  if (last) dirty();  // dims the display when readings stop
+}, 1000);
+document.addEventListener('visibilitychange', () => { keepAwake(); if (document.hidden) log.flush(); else dirty(); });
+addEventListener('pagehide', () => log.park());
+addEventListener('pageshow', e => { if (e.persisted) localStorage.removeItem(UNSAVED); });  // back again, with everything still in memory
+addEventListener('beforeunload', e => { if (log.failed && log.waiting.length) e.preventDefault(); });
+if (location.search.includes('demo')) startDemo();
+const restored = restore().catch(e => { console.warn('No stored log:', e); });
+if (!navigator.bluetooth) explainBrowser();
+navigator.serviceWorker?.register('sw.js').catch(() => { /* opened as a file: works, just not offline-installable */ });
+dirty();
+}
+</script>
+</body>
+</html>

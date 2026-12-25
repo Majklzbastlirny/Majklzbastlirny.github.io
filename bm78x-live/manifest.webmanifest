@@ -1,0 +1,16 @@
+{
+  "name": "BM78x Live",
+  "short_name": "BM78x Live",
+  "description": "Live display, chart and log for Brymen BM787BT and BM788BT multimeters over Bluetooth",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#202427",
+  "theme_color": "#202427",
+  "icons": [
+    {"src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml"},
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

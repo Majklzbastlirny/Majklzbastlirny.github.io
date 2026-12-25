@@ -30,6 +30,7 @@ antenna-pattern/      antenna pattern analyzer (has HANDOFF.md + node test.mjs g
 etcs-dmi/             ETCS DMI symbol catalogue — VENDORED, published subset only, see notes
 thread-id/            thread identifier, caliper readings → designation (has node validate.mjs gate)
 hvac-protocol/        HVAC test protocol PWA — VENDORED, web/ subset only, see notes
+bm78x-live/           Brymen BM78xBT multimeter over Web Bluetooth, PWA (has node validate.mjs gate)
 *.html at root        redirect stubs (meta refresh + location.replace) from the old flat layout
 ```
 
@@ -354,6 +355,42 @@ Things to know:
   `js/model.js` or `js/pdf.js`.
 - `steps.toml` expected ranges are the author's own widened working values and are marked in that
   file as **not** official manufacturer specification. Do not present them as limits.
+
+### bm78x-live
+In-repo tool (not vendored): one `index.html` with everything inline, the files a PWA cannot do
+without (`sw.js`, `manifest.webmanifest`, `icons/`), and a `validate.mjs` gate with its `tests/`.
+Talks to Brymen BM787BT / BM788BT multimeters over Web Bluetooth: Chrome/Edge only, on HTTPS,
+localhost or `file://`.
+
+- **`node validate.mjs` from the tool folder is the gate. `fail 0`, or the change is wrong.** It
+  runs the page's own protocol block in node against real frames, then the page in headless Chrome
+  with a pretend meter (`tests/mock-meter.js`), on servers that behave like both hosts and from
+  `file://`. No packages.
+- **Never copy anything in from `Documents\Brymen_BM788BT`.** Brymen's PDFs and `.cyacd` firmware
+  are not ours to publish, and the raw captures there contain the meter's real Bluetooth address
+  (`tests/frames.json` has it replaced).
+- **The connection code looks odd on purpose.** A real BM788BT drops about one new link in six
+  within a second, so the page retries at once. But for 3 seconds after a link was closed, and now
+  and then for 12.6, Windows hands it out again although nothing works on it, and no trick shortens
+  that. The numbers are in the comment above `closed`. The pretend meter imitates both; still try a
+  real one after touching this.
+- Seen on a real BM788BT (firmware 1.0.5, December 2026): every function, every annunciator and low
+  battery. The Hz button in V, µA, mA and A sends `Line Hz` (0x23), never the sub-functions 0x03
+  that the document lists as well.
+- **Byte 16 of a logged reading is ours**, not the meter's: 1 means low battery. The meter says so in
+  its info packet, which is not logged, and always leaves byte 16 at 0.
+- The meter takes **one connection at a time**: every way out of a connection goes through
+  `release()`. Never send set password (0x0140), set name (0x0142) or firmware update (0x0040).
+- **If the page needs another file, add it to `FILES` in `sw.js`**, or it is missing offline. An
+  update shows on the next visit; there is no version number to bump.
+- **The manifest has no `id`, on purpose.** Chrome resolves an id against the origin, not the
+  folder, so the `"id": "./"` of `hvac-protocol` means `https://tools.michaels-lab.com/`. A second
+  tool with that line would be the same app. (Leave the one in `hvac-protocol`: changing it would
+  orphan installed copies.)
+- Display, extremes and CSV carry the meter's own digits; only averages get one digit more. The
+  light LCD on the dark page is deliberate, it imitates the meter.
+- The first six CSV columns are those of `read_meter.py`, the command-line logger in the meter's
+  project folder, so both kinds of log can be processed alike.
 
 ## Git / deploy
 

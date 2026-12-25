@@ -81,8 +81,15 @@ The parser is reverse-engineered; the format is not public and the tool is not e
 affiliated with Abacom. The parser code itself began from
 [sergey-raevskiy/xlay](https://github.com/sergey-raevskiy/xlay) and is MIT, as that project is.
 
+## Brymen BM78xBT protocol — `bm78x-live/`
+
+The tool is written from Brymen's document *BM78xBT Wireless Communication Protocol* (r4), the
+protocol notes in [dmm-tools](https://github.com/antoinecellerier/dmm-tools), and measurements on a
+real BM788BT. Neither the document nor Brymen's firmware is shipped here, and the tool is not
+endorsed by or affiliated with Brymen.
+
 ## Trademarks
 
-ETCS, ERTMS, Fluke, ScopeMeter, NanoVNA, Sprint Layout, Abacom, UIC and other product or company
+ETCS, ERTMS, Fluke, ScopeMeter, NanoVNA, Sprint Layout, Abacom, UIC, Brymen and other product or company
 names are trademarks of their respective owners. They are used here only to describe what these
 tools interoperate with, and imply no affiliation or endorsement.
